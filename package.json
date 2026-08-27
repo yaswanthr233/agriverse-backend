@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
+    "render-build": "prisma generate && tsc",
     "start": "node dist/server.js",
     "lint": "eslint .",
     "test": "tsx --test tests/**/*.test.ts",

@@ -16,7 +16,7 @@ const MAX_OTP_ATTEMPTS = 5;
 class AuthService {
     async register(data) {
         const emailNorm = data.email.trim().toLowerCase();
-        const phoneNorm = data.phone.trim();
+        const phoneNorm = data.phone.trim().replace(/[^\d+]/g, '');
         const existingEmail = await database_1.prisma.user.findUnique({
             where: { email: emailNorm },
         });
@@ -30,36 +30,42 @@ class AuthService {
             throw new errors_1.DuplicateResourceError('An account with this phone number already exists');
         }
         const hashedPassword = await bcryptjs_1.default.hash(data.password, 10);
-        const user = await database_1.prisma.user.create({
-            data: {
-                fullName: data.fullName.trim(),
-                email: emailNorm,
-                phone: phoneNorm,
-                password: hashedPassword,
-                role: data.role,
-                city: data.city?.trim() || null,
-                state: data.state?.trim() || null,
-                isActive: true,
-                isVerified: false,
-            },
-        });
-        // If registered user is a farmer, create an initial default farm profile if none exists
-        if (data.role === constants_1.Role.FARMER) {
-            await database_1.prisma.farm.create({
+        const user = await database_1.prisma.$transaction(async (tx) => {
+            const newUser = await tx.user.create({
                 data: {
-                    ownerId: user.id,
-                    farmName: `${user.fullName}'s Farm`,
-                    city: user.city || undefined,
-                    state: user.state || undefined,
-                    totalAreaAcres: 5.0,
-                    primaryActivity: 'Agriculture',
+                    fullName: data.fullName.trim(),
+                    email: emailNorm,
+                    phone: phoneNorm,
+                    password: hashedPassword,
+                    role: data.role,
+                    city: data.city?.trim() || null,
+                    state: data.state?.trim() || null,
+                    isActive: true,
+                    isVerified: false,
                 },
             });
-        }
+            // If registered user is a farmer, create an initial default farm profile
+            if (data.role === constants_1.Role.FARMER) {
+                await tx.farm.create({
+                    data: {
+                        ownerId: newUser.id,
+                        farmName: `${newUser.fullName}'s Farm`,
+                        village: data.city?.trim() || undefined,
+                        district: data.city?.trim() || undefined,
+                        state: data.state?.trim() || undefined,
+                        totalAreaAcres: 5.0,
+                        primaryActivity: 'Agriculture',
+                    },
+                });
+            }
+            return newUser;
+        });
         const tokens = await this.createTokenPair(user);
+        const userProfile = this.mapUserProfile(user);
         return {
             ...tokens,
-            user: this.mapUserProfile(user),
+            ...userProfile,
+            user: userProfile,
         };
     }
     async login(credentials, deviceLabel, userAgent) {
@@ -78,9 +84,11 @@ class AuthService {
             throw new errors_1.UnauthorizedError('This account has been deactivated. Please contact support.', 'ACCOUNT_DISABLED');
         }
         const tokens = await this.createTokenPair(user, deviceLabel, userAgent);
+        const userProfile = this.mapUserProfile(user);
         return {
             ...tokens,
-            user: this.mapUserProfile(user),
+            ...userProfile,
+            user: userProfile,
         };
     }
     async refresh(rawRefreshToken, deviceLabel, userAgent) {
@@ -104,9 +112,11 @@ class AuthService {
             data: { revokedAt: new Date() },
         });
         const newTokens = await this.createTokenPair(stored.user, deviceLabel || stored.deviceLabel || undefined, userAgent || stored.userAgent || undefined);
+        const userProfile = this.mapUserProfile(stored.user);
         return {
             ...newTokens,
-            user: this.mapUserProfile(stored.user),
+            ...userProfile,
+            user: userProfile,
         };
     }
     async logout(rawRefreshToken) {

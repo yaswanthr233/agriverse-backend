@@ -6,7 +6,7 @@ const ApiResponse_1 = require("../../common/ApiResponse");
 class SchemeController {
     async getSchemesForUser(req, res, next) {
         try {
-            const schemes = await schemes_service_1.schemeService.getSchemesForUser(req.user.id);
+            const schemes = await schemes_service_1.schemeService.getSchemesForUser(req.user?.id);
             return res.status(200).json(ApiResponse_1.ApiResponse.success(schemes, 'Government schemes retrieved successfully'));
         }
         catch (error) {

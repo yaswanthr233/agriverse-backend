@@ -5,7 +5,7 @@ import { ApiResponse } from '../../common/ApiResponse';
 export class SchemeController {
   async getSchemesForUser(req: Request, res: Response, next: NextFunction) {
     try {
-      const schemes = await schemeService.getSchemesForUser(req.user!.id);
+      const schemes = await schemeService.getSchemesForUser(req.user?.id);
       return res.status(200).json(ApiResponse.success(schemes, 'Government schemes retrieved successfully'));
     } catch (error) {
       next(error);

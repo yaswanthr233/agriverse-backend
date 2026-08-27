@@ -80,10 +80,12 @@ export class AuthController {
 
   async updateAvatar(req: Request, res: Response, next: NextFunction) {
     try {
-      if (!req.file) {
+      const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
+      const file = req.file || files?.avatar?.[0] || files?.file?.[0];
+      if (!file) {
         return res.status(400).json(ApiResponse.error('Avatar file is required', 'INVALID_REQUEST'));
       }
-      const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+      const avatarUrl = `/uploads/avatars/${file.filename}`;
       const profile = await authService.updateAvatar(req.user!.id, avatarUrl);
       return res.status(200).json(ApiResponse.success(profile, 'Avatar updated successfully'));
     } catch (error) {

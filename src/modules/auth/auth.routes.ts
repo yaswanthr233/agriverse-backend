@@ -56,7 +56,12 @@ router.post('/logout-all', authenticate, authController.logoutAll);
 router.get('/me', authenticate, authController.getMe);
 router.put('/me', authenticate, validateRequest({ body: updateProfileSchema }), authController.updateMe);
 router.patch('/me/password', authenticate, validateRequest({ body: changePasswordSchema }), authController.changePassword);
-router.post('/me/avatar', authenticate, upload.single('file'), authController.updateAvatar);
+router.post(
+  '/me/avatar',
+  authenticate,
+  upload.fields([{ name: 'avatar', maxCount: 1 }, { name: 'file', maxCount: 1 }]),
+  authController.updateAvatar
+);
 
 router.get('/sessions', authenticate, authController.getSessions);
 router.delete('/sessions/:sessionId', authenticate, authController.revokeSession);

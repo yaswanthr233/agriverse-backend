@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { aiController } from './ai.controller';
-import { authenticate } from '../../middleware/auth.middleware';
+import { optionalAuthenticate } from '../../middleware/auth.middleware';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -10,7 +10,7 @@ const upload = multer({
 
 const router = Router();
 
-router.use(authenticate);
+router.use(optionalAuthenticate);
 
 router.post('/chat', aiController.chat);
 router.post('/scan', upload.single('image'), aiController.scan);

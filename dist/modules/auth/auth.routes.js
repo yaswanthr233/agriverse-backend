@@ -46,7 +46,7 @@ router.post('/logout-all', auth_middleware_1.authenticate, auth_controller_1.aut
 router.get('/me', auth_middleware_1.authenticate, auth_controller_1.authController.getMe);
 router.put('/me', auth_middleware_1.authenticate, (0, validation_middleware_1.validateRequest)({ body: auth_validation_1.updateProfileSchema }), auth_controller_1.authController.updateMe);
 router.patch('/me/password', auth_middleware_1.authenticate, (0, validation_middleware_1.validateRequest)({ body: auth_validation_1.changePasswordSchema }), auth_controller_1.authController.changePassword);
-router.post('/me/avatar', auth_middleware_1.authenticate, upload.single('file'), auth_controller_1.authController.updateAvatar);
+router.post('/me/avatar', auth_middleware_1.authenticate, upload.fields([{ name: 'avatar', maxCount: 1 }, { name: 'file', maxCount: 1 }]), auth_controller_1.authController.updateAvatar);
 router.get('/sessions', auth_middleware_1.authenticate, auth_controller_1.authController.getSessions);
 router.delete('/sessions/:sessionId', auth_middleware_1.authenticate, auth_controller_1.authController.revokeSession);
 router.post('/forgot-password', (0, validation_middleware_1.validateRequest)({ body: auth_validation_1.forgotPasswordSchema }), auth_controller_1.authController.forgotPassword);

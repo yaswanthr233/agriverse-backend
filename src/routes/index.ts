@@ -33,8 +33,9 @@ router.get(['/health', '/actuator/health'], async (_req, res) => {
     dbStatus = 'DOWN';
   }
 
-  res.status(200).json({
-    status: 'UP',
+  const isHealthy = dbStatus === 'UP';
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'UP' : 'DOWN',
     components: {
       db: {
         status: dbStatus,
@@ -43,13 +44,13 @@ router.get(['/health', '/actuator/health'], async (_req, res) => {
       diskSpace: { status: 'UP' },
       ping: { status: 'UP' },
     },
-    message: 'AgriVerse Node.js backend is healthy',
+    message: isHealthy ? 'AgriVerse Node.js backend is healthy' : 'Database connection is unhealthy',
     timestamp: new Date().toISOString(),
   });
 });
 
-// Authentication
-router.use('/auth', authRoutes);
+// Authentication (mounted at both /auth and /api/auth)
+router.use(['/auth', '/api/auth'], authRoutes);
 
 // Application Domain Endpoints
 router.use('/api/farms', farmRoutes);

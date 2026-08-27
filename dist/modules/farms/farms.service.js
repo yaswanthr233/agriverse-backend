@@ -17,7 +17,8 @@ class FarmService {
                 data: {
                     ownerId: userId,
                     farmName: `${user.fullName}'s Farm`,
-                    city: user.city || undefined,
+                    village: user.city || undefined,
+                    district: user.city || undefined,
                     state: user.state || undefined,
                     totalAreaAcres: 5.0,
                     primaryActivity: 'Agriculture',

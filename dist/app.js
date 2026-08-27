@@ -24,17 +24,28 @@ if (!fs_1.default.existsSync(avatarUploadDir)) {
 app.use((0, helmet_1.default)({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
-// CORS configuration matching React frontend
 app.use((0, cors_1.default)({
     origin: (origin, callback) => {
         if (!origin)
             return callback(null, true);
-        if (env_1.env.CORS_ORIGINS.includes(origin) ||
+        let hostname = '';
+        try {
+            hostname = new URL(origin).hostname;
+        }
+        catch {
+            hostname = '';
+        }
+        const isAllowed = env_1.env.CORS_ORIGINS.includes(origin) ||
             origin.startsWith('http://localhost') ||
-            origin.startsWith('http://127.0.0.1')) {
+            origin.startsWith('http://127.0.0.1') ||
+            (hostname.endsWith('.vercel.app') || hostname === 'vercel.app');
+        if (isAllowed) {
             return callback(null, true);
         }
-        return callback(null, true); // Permissive for local full-stack development
+        if (env_1.env.NODE_ENV === 'production') {
+            return callback(new Error(`CORS origin not allowed: ${origin}`));
+        }
+        return callback(null, true);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

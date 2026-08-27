@@ -12,7 +12,7 @@ const upload = (0, multer_1.default)({
     limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 });
 const router = (0, express_1.Router)();
-router.use(auth_middleware_1.authenticate);
+router.use(auth_middleware_1.optionalAuthenticate);
 router.post('/chat', ai_controller_1.aiController.chat);
 router.post('/scan', upload.single('image'), ai_controller_1.aiController.scan);
 router.post('/recommend-crops', ai_controller_1.aiController.recommendCrops);

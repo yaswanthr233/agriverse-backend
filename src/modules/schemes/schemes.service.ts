@@ -8,7 +8,27 @@ import {
 import { Role, SchemeApplicationStatus, SchemeEligibilityRule } from '../../common/constants';
 
 export class SchemeService {
-  async getSchemesForUser(userId: bigint) {
+  async getSchemesForUser(userId?: bigint) {
+    if (!userId) {
+      const schemes = await prisma.governmentScheme.findMany({ orderBy: { code: 'asc' } });
+      return schemes.map((scheme) => ({
+        id: scheme.id,
+        code: scheme.code,
+        name: scheme.name,
+        category: scheme.category,
+        amount: scheme.benefitAmount,
+        eligibility: scheme.eligibilitySummary,
+        description: scheme.description,
+        deadline: scheme.deadline,
+        portalUrl: scheme.portalUrl,
+        ministry: scheme.ministry,
+        highlight: scheme.highlight,
+        status: 'Available',
+        progress: null,
+        currentStep: null,
+      }));
+    }
+
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new ResourceNotFoundError('User not found');
 

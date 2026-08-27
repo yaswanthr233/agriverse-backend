@@ -6,6 +6,25 @@ const errors_1 = require("../../common/errors");
 const constants_1 = require("../../common/constants");
 class SchemeService {
     async getSchemesForUser(userId) {
+        if (!userId) {
+            const schemes = await database_1.prisma.governmentScheme.findMany({ orderBy: { code: 'asc' } });
+            return schemes.map((scheme) => ({
+                id: scheme.id,
+                code: scheme.code,
+                name: scheme.name,
+                category: scheme.category,
+                amount: scheme.benefitAmount,
+                eligibility: scheme.eligibilitySummary,
+                description: scheme.description,
+                deadline: scheme.deadline,
+                portalUrl: scheme.portalUrl,
+                ministry: scheme.ministry,
+                highlight: scheme.highlight,
+                status: 'Available',
+                progress: null,
+                currentStep: null,
+            }));
+        }
         const user = await database_1.prisma.user.findUnique({ where: { id: userId } });
         if (!user)
             throw new errors_1.ResourceNotFoundError('User not found');

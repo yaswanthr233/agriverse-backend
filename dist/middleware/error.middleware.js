@@ -22,16 +22,33 @@ function errorHandler(err, _req, res, _next) {
     // Handle Prisma known request errors
     if (err instanceof client_1.Prisma.PrismaClientKnownRequestError) {
         if (err.code === 'P2002') {
-            const target = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'field';
-            return res
-                .status(409)
-                .json(ApiResponse_1.ApiResponse.error(`An entity with this ${target} already exists.`, 'ALREADY_EXISTS'));
+            const targetStr = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : String(err.meta?.target || '');
+            let message = `An entity with this ${targetStr || 'field'} already exists.`;
+            if (targetStr.toLowerCase().includes('email')) {
+                message = 'An account with this email address already exists.';
+            }
+            else if (targetStr.toLowerCase().includes('phone')) {
+                message = 'An account with this phone number already exists.';
+            }
+            return res.status(409).json(ApiResponse_1.ApiResponse.error(message, 'ALREADY_EXISTS'));
         }
         if (err.code === 'P2025') {
             return res
                 .status(404)
                 .json(ApiResponse_1.ApiResponse.error('The requested record was not found.', 'NOT_FOUND'));
         }
+    }
+    // Handle Prisma validation errors (e.g. unknown arguments or invalid types)
+    if (err instanceof client_1.Prisma.PrismaClientValidationError) {
+        return res
+            .status(400)
+            .json(ApiResponse_1.ApiResponse.error('Invalid request data format or missing required fields.', 'INVALID_REQUEST'));
+    }
+    // Handle JWT errors
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+        return res
+            .status(401)
+            .json(ApiResponse_1.ApiResponse.error('Authentication token is invalid or has expired.', 'INVALID_TOKEN'));
     }
     // Handle Multer upload errors
     if (err.name === 'MulterError') {
