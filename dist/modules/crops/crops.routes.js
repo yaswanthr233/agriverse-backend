@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const crops_controller_1 = require("./crops.controller");
+const auth_middleware_1 = require("../../middleware/auth.middleware");
+const role_middleware_1 = require("../../middleware/role.middleware");
+const validation_middleware_1 = require("../../middleware/validation.middleware");
+const crops_validation_1 = require("./crops.validation");
+const constants_1 = require("../../common/constants");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.use((0, role_middleware_1.requireRole)(constants_1.Role.FARMER, constants_1.Role.ADMIN));
+router.get('/my', crops_controller_1.cropController.getMyCrops);
+router.post('/', (0, validation_middleware_1.validateRequest)({ body: crops_validation_1.cropRequestSchema }), crops_controller_1.cropController.addCrop);
+router.put('/:id', (0, validation_middleware_1.validateRequest)({ body: crops_validation_1.cropRequestSchema }), crops_controller_1.cropController.updateCrop);
+router.delete('/:id', crops_controller_1.cropController.deleteCrop);
+exports.default = router;

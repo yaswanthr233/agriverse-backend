@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const delivery_controller_1 = require("./delivery.controller");
+const auth_middleware_1 = require("../../middleware/auth.middleware");
+const role_middleware_1 = require("../../middleware/role.middleware");
+const constants_1 = require("../../common/constants");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.use((0, role_middleware_1.requireRole)(constants_1.Role.DELIVERY_PARTNER, constants_1.Role.ADMIN));
+router.get('/orders/available', delivery_controller_1.deliveryController.getAvailableOrders);
+router.post('/orders/:id/claim', delivery_controller_1.deliveryController.claimOrder);
+router.post('/orders/:id/deliver', delivery_controller_1.deliveryController.deliverOrder);
+exports.default = router;

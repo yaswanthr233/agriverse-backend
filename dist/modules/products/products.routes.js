@@ -1,0 +1,19 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const products_controller_1 = require("./products.controller");
+const auth_middleware_1 = require("../../middleware/auth.middleware");
+const role_middleware_1 = require("../../middleware/role.middleware");
+const validation_middleware_1 = require("../../middleware/validation.middleware");
+const products_validation_1 = require("./products.validation");
+const constants_1 = require("../../common/constants");
+const router = (0, express_1.Router)();
+// Public routes
+router.get('/', products_controller_1.productController.getCatalog);
+router.get('/:id', products_controller_1.productController.getById);
+// Seller authenticated routes
+router.get('/my', auth_middleware_1.authenticate, (0, role_middleware_1.requireRole)(constants_1.Role.SELLER, constants_1.Role.ADMIN), products_controller_1.productController.getMyProducts);
+router.post('/', auth_middleware_1.authenticate, (0, role_middleware_1.requireRole)(constants_1.Role.SELLER, constants_1.Role.ADMIN), (0, validation_middleware_1.validateRequest)({ body: products_validation_1.productRequestSchema }), products_controller_1.productController.createProduct);
+router.put('/:id', auth_middleware_1.authenticate, (0, role_middleware_1.requireRole)(constants_1.Role.SELLER, constants_1.Role.ADMIN), (0, validation_middleware_1.validateRequest)({ body: products_validation_1.productRequestSchema }), products_controller_1.productController.updateProduct);
+router.delete('/:id', auth_middleware_1.authenticate, (0, role_middleware_1.requireRole)(constants_1.Role.SELLER, constants_1.Role.ADMIN), products_controller_1.productController.deleteProduct);
+exports.default = router;

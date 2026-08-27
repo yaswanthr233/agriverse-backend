@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const appointments_controller_1 = require("./appointments.controller");
+const auth_middleware_1 = require("../../middleware/auth.middleware");
+const role_middleware_1 = require("../../middleware/role.middleware");
+const validation_middleware_1 = require("../../middleware/validation.middleware");
+const appointments_validation_1 = require("./appointments.validation");
+const constants_1 = require("../../common/constants");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.post('/', (0, role_middleware_1.requireRole)(constants_1.Role.FARMER, constants_1.Role.ADMIN), (0, validation_middleware_1.validateRequest)({ body: appointments_validation_1.appointmentRequestSchema }), appointments_controller_1.appointmentController.bookAppointment);
+router.get('/my', (0, role_middleware_1.requireRole)(constants_1.Role.FARMER, constants_1.Role.ADMIN), appointments_controller_1.appointmentController.getMyAppointments);
+router.get('/vet', (0, role_middleware_1.requireRole)(constants_1.Role.VETERINARIAN, constants_1.Role.ADMIN), appointments_controller_1.appointmentController.getVetSchedule);
+router.get('/vet/earnings', (0, role_middleware_1.requireRole)(constants_1.Role.VETERINARIAN, constants_1.Role.ADMIN), appointments_controller_1.appointmentController.getVetEarnings);
+router.patch('/:id/status', (0, role_middleware_1.requireRole)(constants_1.Role.VETERINARIAN, constants_1.Role.ADMIN), (0, validation_middleware_1.validateRequest)({ query: appointments_validation_1.updateAppointmentStatusQuerySchema }), appointments_controller_1.appointmentController.updateStatus);
+exports.default = router;

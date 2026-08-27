@@ -1,0 +1,273 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                      BigInt                   @id @default(autoincrement())
+  fullName                String                   @map("full_name") @db.VarChar(100)
+  email                   String                   @unique(map: "uk_users_email") @map("email") @db.VarChar(120)
+  phone                   String                   @unique(map: "uk_users_phone") @map("phone") @db.VarChar(15)
+  password                String                   @map("password") @db.VarChar(255)
+  role                    String                   @map("role") @db.VarChar(30)
+  city                    String?                  @map("city") @db.VarChar(100)
+  state                   String?                  @map("state") @db.VarChar(100)
+  isVerified              Boolean?                 @default(false) @map("is_verified")
+  isActive                Boolean                  @default(true) @map("is_active")
+  avatarUrl               String?                  @map("avatar_url") @db.VarChar(512)
+  deletedAt               DateTime?                @map("deleted_at")
+  version                 BigInt?                  @default(0) @map("version")
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime                 @default(now()) @updatedAt @map("updated_at")
+  farmerAppointments      Appointment[]            @relation("FarmerAppointments")
+  vetAppointments         Appointment[]            @relation("VetAppointments")
+  crops                   Crop[]
+  expenses                Expense[]
+  farm                    Farm?
+  livestock               Livestock[]
+  notificationReadMarkers NotificationReadMarker[]
+  orders                  Order[]
+  passwordResetTokens     PasswordResetToken[]
+  products                Product[]
+  refreshTokens           RefreshToken[]
+  schemeApplications      SchemeApplication[]
+
+  @@map("users")
+}
+
+model Farm {
+  id              BigInt   @id @default(autoincrement())
+  ownerId         BigInt   @unique(map: "uk_farms_owner") @map("owner_id")
+  farmName        String   @map("farm_name") @db.VarChar(150)
+  village         String?  @map("village") @db.VarChar(50)
+  district        String?  @map("district") @db.VarChar(80)
+  state           String?  @map("state") @db.VarChar(60)
+  totalAreaAcres  Float?   @map("total_area_acres")
+  primaryActivity String?  @map("primary_activity") @db.VarChar(100)
+  soilType        String?  @map("soil_type") @db.VarChar(60)
+  hasIrrigation   Boolean? @map("has_irrigation")
+  imageUrl        String?  @map("image_url") @db.VarChar(512)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+  owner           User     @relation(fields: [ownerId], references: [id])
+
+  @@map("farms")
+}
+
+model Crop {
+  id                  BigInt    @id @default(autoincrement())
+  farmerId            BigInt    @map("farmer_id")
+  cropName            String    @map("crop_name") @db.VarChar(100)
+  variety             String?   @map("variety") @db.VarChar(100)
+  fieldAreaAcres      Float?    @map("field_area_acres")
+  sowingDate          DateTime? @map("sowing_date") @db.Date
+  expectedHarvestDate DateTime? @map("expected_harvest_date") @db.Date
+  status              String    @map("status") @db.VarChar(30)
+  notes               String?   @map("notes")
+  expectedYieldKg     Float?    @map("expected_yield_kg")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at")
+  farmer              User      @relation(fields: [farmerId], references: [id])
+
+  @@map("crops")
+}
+
+model Livestock {
+  id           BigInt   @id @default(autoincrement())
+  farmerId     BigInt   @map("farmer_id")
+  name         String   @map("name") @db.VarChar(100)
+  breed        String   @map("breed") @db.VarChar(100)
+  age          String?  @map("age") @db.VarChar(30)
+  weightKg     Float?   @map("weight_kg")
+  healthStatus String?  @map("health_status") @db.VarChar(30)
+  milkYield    String?  @map("milk_yield") @db.VarChar(50)
+  vaccinated   Boolean? @map("vaccinated")
+  certified    Boolean? @map("certified")
+  forSale      Boolean? @map("for_sale")
+  price        Decimal? @map("price") @db.Decimal(12, 2)
+  location     String?  @map("location") @db.VarChar(100)
+  imageUrl     String?  @map("image_url") @db.VarChar(512)
+  notes        String?  @map("notes")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  farmer       User     @relation(fields: [farmerId], references: [id])
+
+  @@map("livestock")
+}
+
+model Product {
+  id          BigInt      @id @default(autoincrement())
+  sellerId    BigInt      @map("seller_id")
+  name        String      @map("name") @db.VarChar(200)
+  description String?     @map("description")
+  price       Decimal     @map("price") @db.Decimal(12, 2)
+  category    String      @map("category") @db.VarChar(40)
+  stock       Int?        @map("stock")
+  unit        String?     @map("unit") @db.VarChar(30)
+  imageUrl    String?     @map("image_url") @db.VarChar(512)
+  brand       String?     @map("brand") @db.VarChar(100)
+  isActive    Boolean?    @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at")
+  orderItems  OrderItem[]
+  seller      User        @relation(fields: [sellerId], references: [id])
+
+  @@map("products")
+}
+
+model Order {
+  id              BigInt      @id @default(autoincrement())
+  buyerId         BigInt      @map("buyer_id")
+  status          String      @map("status") @db.VarChar(30)
+  totalAmount     Decimal     @map("total_amount") @db.Decimal(14, 2)
+  deliveryAddress String?     @map("delivery_address") @db.VarChar(300)
+  paymentRef      String?     @map("payment_ref") @db.VarChar(100)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at")
+  items           OrderItem[]
+  buyer           User        @relation(fields: [buyerId], references: [id])
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        BigInt  @id @default(autoincrement())
+  orderId   BigInt  @map("order_id")
+  productId BigInt  @map("product_id")
+  quantity  Int     @map("quantity")
+  unitPrice Decimal @map("unit_price") @db.Decimal(12, 2)
+  subtotal  Decimal @map("subtotal") @db.Decimal(12, 2)
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Expense {
+  id          BigInt   @id @default(autoincrement())
+  farmerId    BigInt   @map("farmer_id")
+  category    String   @map("category") @db.VarChar(30)
+  amount      Decimal  @map("amount") @db.Decimal(12, 2)
+  description String?  @map("description") @db.VarChar(300)
+  expenseDate DateTime @map("expense_date") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at")
+  farmer      User     @relation(fields: [farmerId], references: [id])
+
+  @@map("expenses")
+}
+
+model Appointment {
+  id                BigInt   @id @default(autoincrement())
+  farmerId          BigInt   @map("farmer_id")
+  vetId             BigInt   @map("vet_id")
+  animalDescription String?  @map("animal_description") @db.VarChar(150)
+  scheduledAt       DateTime @map("scheduled_at")
+  status            String   @map("status") @db.VarChar(20)
+  notes             String?  @map("notes")
+  vetNotes          String?  @map("vet_notes")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+  farmer            User     @relation("FarmerAppointments", fields: [farmerId], references: [id])
+  vet               User     @relation("VetAppointments", fields: [vetId], references: [id])
+
+  @@map("appointments")
+}
+
+model MarketPrice {
+  id            BigInt    @id @default(autoincrement())
+  commodity     String    @map("commodity") @db.VarChar(80)
+  mandi         String    @map("mandi") @db.VarChar(120)
+  minPrice      Decimal   @map("min_price") @db.Decimal(12, 2)
+  maxPrice      Decimal   @map("max_price") @db.Decimal(12, 2)
+  modalPrice    Decimal   @map("modal_price") @db.Decimal(12, 2)
+  trend         String?   @map("trend") @db.VarChar(16)
+  changePercent Decimal?  @map("change_percent") @db.Decimal(6, 2)
+  priceDate     DateTime? @map("price_date") @db.Date
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("market_prices")
+}
+
+model RefreshToken {
+  id          BigInt    @id @default(autoincrement())
+  userId      BigInt    @map("user_id")
+  tokenHash   String    @unique(map: "uk_refresh_tokens_hash") @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  deviceLabel String?   @map("device_label") @db.VarChar(120)
+  userAgent   String?   @map("user_agent") @db.VarChar(512)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_refresh_tokens_user")
+  @@index([expiresAt], map: "idx_refresh_tokens_expires_at")
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id           BigInt   @id @default(autoincrement())
+  userId       BigInt   @map("user_id")
+  otpHash      String   @map("otp_hash") @db.VarChar(72)
+  expiresAt    DateTime @map("expires_at")
+  attemptCount Int      @default(0) @map("attempt_count")
+  verified     Boolean  @default(false) @map("verified")
+  isResend     Boolean  @default(false) @map("is_resend")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_pwd_reset_user")
+  @@index([expiresAt], map: "idx_pwd_reset_expires")
+  @@map("password_reset_tokens")
+}
+
+model GovernmentScheme {
+  id                 BigInt              @id @default(autoincrement())
+  code               String              @unique(map: "uk_government_schemes_code") @map("code") @db.VarChar(16)
+  name               String              @map("name") @db.VarChar(160)
+  category           String              @map("category") @db.VarChar(64)
+  benefitAmount      String              @map("benefit_amount") @db.VarChar(120)
+  eligibilitySummary String              @map("eligibility_summary") @db.VarChar(200)
+  description        String?             @map("description") @db.VarChar(500)
+  deadline           String              @map("deadline") @db.VarChar(32)
+  portalUrl          String?             @map("portal_url") @db.VarChar(255)
+  ministry           String?             @map("ministry") @db.VarChar(120)
+  highlight          Boolean             @default(false) @map("highlight")
+  eligibilityRule    String              @map("eligibility_rule") @db.VarChar(32)
+  createdAt          DateTime            @default(now()) @map("created_at")
+  applications       SchemeApplication[]
+
+  @@map("government_schemes")
+}
+
+model SchemeApplication {
+  id          BigInt           @id @default(autoincrement())
+  userId      BigInt           @map("user_id")
+  schemeId    BigInt           @map("scheme_id")
+  status      String           @map("status") @db.VarChar(16)
+  progress    Int              @map("progress")
+  currentStep String?          @map("current_step") @db.VarChar(120)
+  appliedAt   DateTime         @default(now()) @map("applied_at")
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at")
+  scheme      GovernmentScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, schemeId], map: "uk_scheme_applications_user_scheme")
+  @@map("scheme_applications")
+}
+
+model NotificationReadMarker {
+  id              BigInt   @id @default(autoincrement())
+  userId          BigInt   @map("user_id")
+  notificationKey String   @map("notification_key") @db.VarChar(64)
+  readAt          DateTime @default(now()) @map("read_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationKey], map: "uk_notification_read_markers")
+  @@map("notification_read_markers")
+}
