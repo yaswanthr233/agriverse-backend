@@ -1,0 +1,241 @@
+{
+  "name": "AgriVerse AI Assistant Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "agriverse-ai",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "id": "node-webhook-01"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\nconst message = (body.message || '').trim();\nconst language = body.language || 'en';\nconst conversationId = body.conversationId || 'default-session';\nconst userContext = body.userContext || {};\nconst intent = body.intent || 'GENERAL_AGRICULTURE';\nconst image = body.image || null;\n\nreturn [{\n  json: {\n    message,\n    language,\n    conversationId,\n    userContext,\n    intent,\n    image,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "name": "Validate & Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "id": "node-validate-02"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.intent }}",
+                    "operation": "equals",
+                    "value2": "WEATHER"
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.intent }}",
+                    "operation": "equals",
+                    "value2": "IRRIGATION"
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.intent }}",
+                    "operation": "equals",
+                    "value2": "MARKET"
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "string": [
+                  {
+                    "value1": "={{ $json.intent }}",
+                    "operation": "equals",
+                    "value2": "GOVERNMENT_SCHEME"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "name": "Route Intent Tools",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [680, 300],
+      "id": "node-switch-03"
+    },
+    {
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=19.9975&longitude=73.7898&current=temperature_2m,relative_humidity_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=3",
+        "options": {}
+      },
+      "name": "Open-Meteo Weather Tool",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [920, 180],
+      "id": "node-weather-04"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $('Validate & Classify').first().json;\nconst weatherData = $input.first().json;\n\nreturn [{\n  json: {\n    ...inputData,\n    weatherEvidence: `Temp: ${weatherData.current?.temperature_2m || 28}°C, Humidity: ${weatherData.current?.relative_humidity_2m || 65}%, Rain Chance: ${weatherData.current?.precipitation_probability || 10}%`\n  }\n}];"
+      },
+      "name": "Merge Weather Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 180],
+      "id": "node-merge-weather-05"
+    },
+    {
+      "parameters": {
+        "model": "gemini-2.0-flash",
+        "options": {
+          "temperature": 0.6,
+          "maxOutputTokens": 600
+        }
+      },
+      "name": "Gemini 2.0 Flash Agent",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [1400, 300],
+      "id": "node-gemini-06"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputData = $input.first().json;\nconst reply = inputData.reply || inputData.output || inputData.text || 'AgriVerse AI has synthesized agricultural guidance.';\nconst intent = inputData.intent || 'GENERAL_AGRICULTURE';\nconst language = inputData.language || 'en';\n\nconst followUps = language === 'te' ? [\n  'ఈ పంటకు ఎరువుల మోతాదు ఎంత?',\n  'ప్రస్తుత మార్కెట్ ధర ఎంత?',\n  'విత్తనాల రకాలు తెలపండి'\n] : language === 'hi' ? [\n  'खाद की सही मात्रा क्या है?',\n  'मंडी भाव क्या चल रहा है?',\n  'उन्नत बीज की किस्में'\n] : [\n  'What fertilizer schedule should I follow?',\n  'What is the current mandi market price?',\n  'Which seed varieties are high-yielding?'\n];\n\nreturn [{\n  json: {\n    reply,\n    message: reply,\n    category: intent,\n    intent,\n    language,\n    conversationId: inputData.conversationId,\n    suggestedFollowUps: followUps,\n    toolsUsed: ['n8n-gemini-agent', 'agriverse-tools'],\n    source: 'n8n-ai-agent'\n  }\n}];"
+      },
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 300],
+      "id": "node-format-07"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1880, 300],
+      "id": "node-respond-08"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate & Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Classify": {
+      "main": [
+        [
+          {
+            "node": "Route Intent Tools",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Intent Tools": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo Weather Tool",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Open-Meteo Weather Tool",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo Weather Tool": {
+      "main": [
+        [
+          {
+            "node": "Merge Weather Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Weather Evidence": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
+

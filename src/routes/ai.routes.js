@@ -1,0 +1,75 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import { aiController } from '../controllers/ai.controller.js';
+import { optionalAuthenticate } from '../middleware/auth.middleware.js';
+import { aiRateLimiter } from '../middleware/aiRateLimit.middleware.js';
+import { validateRequest } from '../middleware/validation.middleware.js';
+import { BadRequestError } from '../utils/errors.js';
+
+const router = Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new BadRequestError('Only JPEG, PNG, and WebP images are supported'));
+    }
+  },
+});
+
+const chatSchema = z.object({
+  message: z.string().min(1, 'Message cannot be empty'),
+  language: z.string().optional(),
+  conversationId: z.string().optional(),
+  image: z.string().optional(),
+});
+
+// Single chat endpoint (handles message, language, userContext, RAG tools, Gemini, n8n)
+router.post(
+  '/chat',
+  aiRateLimiter,
+  optionalAuthenticate,
+  validateRequest({ body: chatSchema }),
+  (req, res, next) => aiController.chat(req, res, next)
+);
+
+// Scan crop or livestock disease from image
+router.post(
+  '/scan',
+  aiRateLimiter,
+  optionalAuthenticate,
+  upload.single('image'),
+  (req, res, next) => {
+    // If not in 'image', check 'file'
+    if (!req.file && req.files && req.files.file) {
+      req.file = req.files.file[0];
+    }
+    aiController.scan(req, res, next);
+  }
+);
+
+// Recommend crops
+router.post('/recommend-crops', optionalAuthenticate, (req, res, next) =>
+  aiController.recommendCrops(req, res, next)
+);
+router.get('/crop-recommendation', optionalAuthenticate, (req, res, next) =>
+  aiController.recommendCrops(req, res, next)
+);
+
+// Memory endpoints
+router.delete('/memory/:conversationId', (req, res, next) =>
+  aiController.clearMemory(req, res, next)
+);
+router.post('/memory/clear', (req, res, next) =>
+  aiController.clearMemory(req, res, next)
+);
+router.get('/memory/:conversationId', (req, res, next) =>
+  aiController.getHistory(req, res, next)
+);
+
+export default router;
