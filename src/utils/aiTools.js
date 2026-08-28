@@ -11,79 +11,287 @@ import {
 
 export class AiTools {
   /**
-   * Retrieves safe farm and agricultural context for an authenticated user
+   * Tool: getMyFarm
+   * Retrieves ONLY essential farm fields using Prisma select.
+   * Scoped to authenticated user.
    */
-  async getUserFarmContext(userId) {
+  async getMyFarm(userId) {
     if (!userId) return null;
-
     try {
       const bId = BigInt(userId);
-      const [user, farm, crops, livestock] = await Promise.all([
-        prisma.user.findUnique({
-          where: { id: bId },
-          select: { fullName: true, role: true, city: true, state: true },
-        }),
-        prisma.farm.findUnique({
-          where: { ownerId: bId },
-        }),
-        prisma.crop.findMany({
-          where: { farmerId: bId },
-          take: 10,
-          orderBy: { createdAt: 'desc' },
-        }),
-        prisma.livestock.findMany({
-          where: { farmerId: bId },
-          take: 10,
-          select: { id: true, name: true, breed: true, healthStatus: true, milkYield: true, vaccinated: true },
-        }),
-      ]);
+      const farm = await prisma.farm.findUnique({
+        where: { ownerId: bId },
+        select: {
+          farmName: true,
+          soilType: true,
+          totalAreaAcres: true,
+          hasIrrigation: true,
+          village: true,
+          district: true,
+          state: true,
+          primaryActivity: true,
+        },
+      });
 
-      if (!user) return null;
+      if (!farm) return null;
 
       return {
-        userId: String(userId),
-        farmerName: user.fullName,
-        role: user.role,
-        location: {
-          village: farm?.village || undefined,
-          district: farm?.district || user.city || undefined,
-          state: farm?.state || user.state || undefined,
-        },
-        farm: farm
-          ? {
-              farmName: farm.farmName,
-              soilType: farm.soilType || undefined,
-              totalAreaAcres: farm.totalAreaAcres ? Number(farm.totalAreaAcres) : undefined,
-              hasIrrigation: farm.hasIrrigation ?? undefined,
-              primaryActivity: farm.primaryActivity || undefined,
-            }
-          : undefined,
-        activeCrops: crops.map((c) => ({
-          name: c.cropName,
-          variety: c.variety || undefined,
-          status: c.status,
-          areaAcres: c.fieldAreaAcres ? Number(c.fieldAreaAcres) : undefined,
-          sowingDate: c.sowingDate ? c.sowingDate.toISOString().split('T')[0] : undefined,
-          expectedHarvestDate: c.expectedHarvestDate ? c.expectedHarvestDate.toISOString().split('T')[0] : undefined,
-          expectedYieldKg: c.expectedYieldKg ? Number(c.expectedYieldKg) : undefined,
-        })),
-        livestock: livestock.map((l) => ({
-          name: l.name,
-          breed: l.breed,
-          healthStatus: l.healthStatus,
-          milkYield: l.milkYield || undefined,
-          vaccinated: l.vaccinated,
-        })),
-        livestockCount: livestock.length,
+        soilType: farm.soilType || undefined,
+        totalAreaAcres: farm.totalAreaAcres ? Number(farm.totalAreaAcres) : undefined,
+        hasIrrigation: farm.hasIrrigation ?? undefined,
+        location: [farm.village, farm.district, farm.state].filter(Boolean).join(', ') || undefined,
+        district: farm.district || undefined,
+        state: farm.state || undefined,
       };
     } catch (err) {
-      console.warn('[aiTools] Could not load user farm context:', err.message);
+      console.warn('[aiTools] getMyFarm error:', err.message);
       return null;
     }
   }
 
   /**
-   * Retrieves live weather information for the specified location
+   * Tool: getMyCrops
+   * Retrieves active crops for the authenticated user with minimal fields.
+   */
+  async getMyCrops(userId) {
+    if (!userId) return [];
+    try {
+      const bId = BigInt(userId);
+      const crops = await prisma.crop.findMany({
+        where: { farmerId: bId },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          cropName: true,
+          variety: true,
+          status: true,
+          fieldAreaAcres: true,
+          sowingDate: true,
+          expectedHarvestDate: true,
+        },
+      });
+
+      return crops.map((c) => ({
+        cropName: c.cropName,
+        variety: c.variety || undefined,
+        status: c.status,
+        areaAcres: c.fieldAreaAcres ? Number(c.fieldAreaAcres) : undefined,
+        sowingDate: c.sowingDate ? c.sowingDate.toISOString().split('T')[0] : undefined,
+        expectedHarvestDate: c.expectedHarvestDate ? c.expectedHarvestDate.toISOString().split('T')[0] : undefined,
+      }));
+    } catch (err) {
+      console.warn('[aiTools] getMyCrops error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Tool: getMyCrop
+   * Retrieves specific crop matching name or status for authenticated user.
+   */
+  async getMyCrop(userId, cropName) {
+    if (!userId) return null;
+    try {
+      const bId = BigInt(userId);
+      const crops = await prisma.crop.findMany({
+        where: { farmerId: bId },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          cropName: true,
+          variety: true,
+          status: true,
+          fieldAreaAcres: true,
+          sowingDate: true,
+          expectedHarvestDate: true,
+        },
+      });
+
+      if (crops.length === 0) return null;
+
+      if (cropName) {
+        const norm = cropName.toLowerCase().trim();
+        const matched = crops.find(
+          (c) => c.cropName.toLowerCase().includes(norm) || norm.includes(c.cropName.toLowerCase())
+        );
+        if (matched) {
+          return {
+            cropName: matched.cropName,
+            variety: matched.variety || undefined,
+            status: matched.status,
+            areaAcres: matched.fieldAreaAcres ? Number(matched.fieldAreaAcres) : undefined,
+            sowingDate: matched.sowingDate ? matched.sowingDate.toISOString().split('T')[0] : undefined,
+          };
+        }
+      }
+
+      // Return primary / latest crop
+      const latest = crops[0];
+      return {
+        cropName: latest.cropName,
+        variety: latest.variety || undefined,
+        status: latest.status,
+        areaAcres: latest.fieldAreaAcres ? Number(latest.fieldAreaAcres) : undefined,
+        sowingDate: latest.sowingDate ? latest.sowingDate.toISOString().split('T')[0] : undefined,
+      };
+    } catch (err) {
+      console.warn('[aiTools] getMyCrop error:', err.message);
+      return null;
+    }
+  }
+
+  /**
+   * Tool: getMyLivestock
+   * Retrieves only essential livestock fields for authenticated user.
+   */
+  async getMyLivestock(userId) {
+    if (!userId) return [];
+    try {
+      const bId = BigInt(userId);
+      const livestock = await prisma.livestock.findMany({
+        where: { farmerId: bId },
+        take: 5,
+        select: {
+          name: true,
+          breed: true,
+          healthStatus: true,
+          milkYield: true,
+          vaccinated: true,
+        },
+      });
+
+      return livestock.map((l) => ({
+        name: l.name,
+        breed: l.breed,
+        healthStatus: l.healthStatus,
+        milkYield: l.milkYield || undefined,
+        vaccinated: l.vaccinated,
+      }));
+    } catch (err) {
+      console.warn('[aiTools] getMyLivestock error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Tool: getMarketPrices
+   * Retrieves ONLY relevant commodity price records.
+   */
+  async getMarketPrices(commodity) {
+    try {
+      const prices = await marketPriceService.getLatestPrices();
+      if (!commodity) {
+        return prices.slice(0, 4).map((p) => ({
+          commodity: p.commodity,
+          mandi: p.mandi,
+          modalPrice: p.modalPrice,
+          trend: p.trend,
+        }));
+      }
+
+      const norm = commodity.toLowerCase().trim();
+      const matched = prices.filter(
+        (p) => p.commodity.toLowerCase().includes(norm) || norm.includes(p.commodity.toLowerCase())
+      );
+
+      const target = matched.length > 0 ? matched : prices.slice(0, 3);
+      return target.map((p) => ({
+        commodity: p.commodity,
+        mandi: p.mandi,
+        modalPrice: p.modalPrice,
+        minPrice: p.minPrice,
+        maxPrice: p.maxPrice,
+        trend: p.trend,
+      }));
+    } catch (err) {
+      console.warn('[aiTools] getMarketPrices error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Tool: getGovernmentSchemes
+   * Retrieves government schemes with official links using minimal fields.
+   */
+  async getGovernmentSchemes(query) {
+    try {
+      const dbSchemes = await prisma.governmentScheme.findMany({
+        take: 4,
+        orderBy: { highlight: 'desc' },
+        select: {
+          name: true,
+          category: true,
+          benefitAmount: true,
+          eligibilitySummary: true,
+          portalUrl: true,
+        },
+      });
+
+      if (dbSchemes.length > 0) {
+        let list = dbSchemes;
+        if (query) {
+          const qNorm = query.toLowerCase();
+          const filtered = dbSchemes.filter(
+            (s) =>
+              s.name.toLowerCase().includes(qNorm) ||
+              s.category.toLowerCase().includes(qNorm) ||
+              s.eligibilitySummary.toLowerCase().includes(qNorm)
+          );
+          if (filtered.length > 0) list = filtered;
+        }
+
+        return list.map((s) => ({
+          name: s.name,
+          category: s.category,
+          benefit: s.benefitAmount,
+          eligibility: s.eligibilitySummary,
+          portalUrl: s.portalUrl,
+        }));
+      }
+    } catch (err) {
+      console.warn('[aiTools] getGovernmentSchemes fallback:', err.message);
+    }
+
+    return GOVERNMENT_SCHEMES_DATA.slice(0, 4);
+  }
+
+  /**
+   * Tool: getMySchemeApplications
+   * Retrieves user's active government scheme applications.
+   */
+  async getMySchemeApplications(userId) {
+    if (!userId) return [];
+    try {
+      const bId = BigInt(userId);
+      const apps = await prisma.schemeApplication.findMany({
+        where: { applicantId: bId },
+        take: 3,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          status: true,
+          progress: true,
+          currentStep: true,
+          scheme: {
+            select: { name: true },
+          },
+        },
+      });
+
+      return apps.map((a) => ({
+        schemeName: a.scheme?.name || 'Government Scheme',
+        status: a.status,
+        progress: a.progress,
+        currentStep: a.currentStep,
+      }));
+    } catch (err) {
+      console.warn('[aiTools] getMySchemeApplications error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Tool: getWeather
+   * Retrieves live weather for specified district/state with minimal fields.
    */
   async getWeather(district, state) {
     const locName = district || 'Anand';
@@ -100,16 +308,14 @@ export class AiTools {
         available: true,
         location: `${weather.city}, ${weather.state}`,
         tempCelsius: weather.tempCelsius,
-        feelsLikeCelsius: weather.feelsLikeCelsius,
-        condition: weather.condition,
         humidity: weather.humidity,
         rainProbability: weather.rainProbability,
-        forecast: weather.forecast?.slice(0, 3),
+        condition: weather.condition,
+        advisory: weather.advisory,
         source: weather.source,
-        summary: `Temperature: ${weather.tempCelsius}°C (Feels like ${weather.feelsLikeCelsius}°C), Humidity: ${weather.humidity}%, Rain Chance: ${weather.rainProbability}, Condition: ${weather.condition}. Advisory: ${weather.advisory || 'Normal'} (Source: ${weather.source})`,
       };
     } catch (err) {
-      console.warn('[aiTools] Weather service unavailable:', err.message);
+      console.warn('[aiTools] getWeather error:', err.message);
       return {
         available: false,
         summary: 'Weather information is temporarily unavailable.',
@@ -118,79 +324,29 @@ export class AiTools {
   }
 
   /**
-   * Retrieves market benchmark prices from the database
-   */
-  async getMarketPrices(commodity) {
-    try {
-      const prices = await marketPriceService.getLatestPrices();
-      if (!commodity) {
-        return prices.slice(0, 6);
-      }
-      const norm = commodity.toLowerCase();
-      const matched = prices.filter(
-        (p) => p.commodity.toLowerCase().includes(norm) || norm.includes(p.commodity.toLowerCase())
-      );
-      return matched.length > 0 ? matched : prices.slice(0, 4);
-    } catch (err) {
-      console.warn('[aiTools] Market price service unavailable:', err.message);
-      return [];
-    }
-  }
-
-  /**
-   * Retrieves government schemes with official external URLs
-   */
-  async getGovernmentSchemes(query) {
-    try {
-      const dbSchemes = await prisma.governmentScheme.findMany({
-        take: 8,
-        orderBy: { highlight: 'desc' },
-      });
-
-      if (dbSchemes.length > 0) {
-        return dbSchemes.map((s) => ({
-          name: s.name,
-          category: s.category,
-          benefit: s.benefitAmount,
-          eligibility: s.eligibilitySummary,
-          portalUrl: s.portalUrl,
-        }));
-      }
-    } catch (err) {
-      console.warn('[aiTools] DB schemes query fell back to static data:', err.message);
-    }
-
-    return GOVERNMENT_SCHEMES_DATA;
-  }
-
-  /**
-   * Queries the internal agronomy knowledge base
+   * Query General Agricultural Knowledge
    */
   queryKnowledge(query, intent) {
     const q = (query || '').toLowerCase();
 
-    // Match crop
     for (const [key, crop] of Object.entries(CROPS_KNOWLEDGE)) {
       if (q.includes(key) || q.includes(crop.name.toLowerCase())) {
         return { type: 'crop', data: crop };
       }
     }
 
-    // Match soil
     for (const [key, soil] of Object.entries(SOILS_KNOWLEDGE)) {
       if (q.includes(key) || q.includes(soil.type.toLowerCase())) {
         return { type: 'soil', data: soil };
       }
     }
 
-    // Match disease
     for (const [key, disease] of Object.entries(DISEASES_KNOWLEDGE)) {
       if (q.includes(key) || q.includes(disease.name.toLowerCase())) {
         return { type: 'disease', data: disease };
       }
     }
 
-    // Match livestock
     if (intent === 'LIVESTOCK' || q.includes('cow') || q.includes('cattle') || q.includes('buffalo') || q.includes('feed') || q.includes('milk')) {
       return { type: 'livestock', data: LIVESTOCK_KNOWLEDGE.dairy };
     }
