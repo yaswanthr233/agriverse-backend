@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+
 const CITIES = {
   anand: { lat: 22.5645, lon: 72.9289, state: 'Gujarat', displayName: 'Anand' },
   ahmedabad: { lat: 23.0225, lon: 72.5714, state: 'Gujarat', displayName: 'Ahmedabad' },
@@ -33,6 +35,17 @@ export class WeatherService {
     const displayCity = cityInfo ? cityInfo.displayName : city?.trim() || 'Anand';
     const displayState = cityInfo ? cityInfo.state : state?.trim() || 'Gujarat';
 
+    // 1. If OPENWEATHER_API_KEY is available, try OpenWeather API
+    if (env.OPENWEATHER_API_KEY) {
+      try {
+        const owResult = await this.fetchFromOpenWeather(coords[0], coords[1], displayCity, displayState);
+        if (owResult) return owResult;
+      } catch (err) {
+        console.warn('[weather] OpenWeather API call failed, falling back to Open-Meteo:', err.message);
+      }
+    }
+
+    // 2. Open-Meteo Free Global Model
     try {
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords[0]}&longitude=${coords[1]}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation_probability&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=7`;
 
@@ -77,6 +90,35 @@ export class WeatherService {
     } catch {
       return this.unavailable(displayCity, displayState);
     }
+  }
+
+  async fetchFromOpenWeather(lat, lon, city, state) {
+    const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${env.OPENWEATHER_API_KEY}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const temp = data.main?.temp ?? 28;
+    const feelsLike = data.main?.feels_like ?? temp;
+    const humidity = data.main?.humidity ?? 60;
+    const windKmh = Math.round(((data.wind?.speed ?? 3) * 3.6) * 10) / 10;
+    const condition = data.weather?.[0]?.main || 'Clear Sky';
+    const rainChance = (data.rain?.['1h'] || data.rain?.['3h']) ? 75 : (data.clouds?.all > 70 ? 40 : 10);
+
+    return {
+      city,
+      state,
+      tempCelsius: Math.round(temp * 10) / 10,
+      feelsLikeCelsius: Math.round(feelsLike * 10) / 10,
+      condition,
+      humidity,
+      windSpeedKmh: windKmh,
+      rainProbability: `${rainChance}%`,
+      advisory: this.buildAdvisory(rainChance, temp),
+      source: 'OpenWeather',
+      forecast: [],
+      hourly: [],
+    };
   }
 
   parseDailyForecast(daily) {

@@ -3,9 +3,18 @@ import { aiMemoryService } from '../services/aiMemory.service.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 
 export class AiController {
+  async health(req, res, next) {
+    try {
+      const status = aiService.getHealth();
+      res.status(200).json(ApiResponse.success(status, 'AI service status retrieved'));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async chat(req, res, next) {
     try {
-      const { message, language, conversationId, image } = req.body;
+      const { message, language, conversationId, image, context, pageContext } = req.body;
       const userId = req.user?.id;
 
       const result = await aiService.chat({
@@ -14,6 +23,8 @@ export class AiController {
         conversationId,
         userId,
         image,
+        context,
+        pageContext,
       });
 
       res.status(200).json(ApiResponse.success(result));
@@ -22,15 +33,21 @@ export class AiController {
     }
   }
 
-  async scan(req, res, next) {
+  async analyzeImage(req, res, next) {
     try {
+      const file = req.file || (req.files && (req.files.image?.[0] || req.files.file?.[0]));
       const type = req.body?.type || req.query?.type || 'crop';
       const language = req.body?.language || req.query?.language || 'en';
-      const result = await aiService.scan(type, req.file, language);
+
+      const result = await aiService.analyzeImage(file, type, language);
       res.status(200).json(ApiResponse.success(result));
     } catch (err) {
       next(err);
     }
+  }
+
+  async scan(req, res, next) {
+    return this.analyzeImage(req, res, next);
   }
 
   async recommendCrops(req, res, next) {

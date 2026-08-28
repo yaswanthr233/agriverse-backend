@@ -33,7 +33,8 @@ export class AiTools {
         }),
         prisma.livestock.findMany({
           where: { farmerId: bId },
-          select: { id: true },
+          take: 10,
+          select: { id: true, name: true, breed: true, healthStatus: true, milkYield: true, vaccinated: true },
         }),
       ]);
 
@@ -63,6 +64,15 @@ export class AiTools {
           status: c.status,
           areaAcres: c.fieldAreaAcres ? Number(c.fieldAreaAcres) : undefined,
           sowingDate: c.sowingDate ? c.sowingDate.toISOString().split('T')[0] : undefined,
+          expectedHarvestDate: c.expectedHarvestDate ? c.expectedHarvestDate.toISOString().split('T')[0] : undefined,
+          expectedYieldKg: c.expectedYieldKg ? Number(c.expectedYieldKg) : undefined,
+        })),
+        livestock: livestock.map((l) => ({
+          name: l.name,
+          breed: l.breed,
+          healthStatus: l.healthStatus,
+          milkYield: l.milkYield || undefined,
+          vaccinated: l.vaccinated,
         })),
         livestockCount: livestock.length,
       };
@@ -76,8 +86,8 @@ export class AiTools {
    * Retrieves live weather information for the specified location
    */
   async getWeather(district, state) {
-    const locName = district || 'Nashik';
-    const stateName = state || 'Maharashtra';
+    const locName = district || 'Anand';
+    const stateName = state || 'Gujarat';
     try {
       const weather = await weatherService.getWeather(locName, stateName);
       if (!weather || weather.tempCelsius === undefined) {
@@ -95,7 +105,8 @@ export class AiTools {
         humidity: weather.humidity,
         rainProbability: weather.rainProbability,
         forecast: weather.forecast?.slice(0, 3),
-        summary: `Temperature: ${weather.tempCelsius}°C (Feels like ${weather.feelsLikeCelsius}°C), Humidity: ${weather.humidity}%, Rain Chance: ${weather.rainProbability}, Condition: ${weather.condition}. Advisory: ${weather.advisory || 'Normal'}`,
+        source: weather.source,
+        summary: `Temperature: ${weather.tempCelsius}°C (Feels like ${weather.feelsLikeCelsius}°C), Humidity: ${weather.humidity}%, Rain Chance: ${weather.rainProbability}, Condition: ${weather.condition}. Advisory: ${weather.advisory || 'Normal'} (Source: ${weather.source})`,
       };
     } catch (err) {
       console.warn('[aiTools] Weather service unavailable:', err.message);

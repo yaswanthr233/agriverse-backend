@@ -11,7 +11,7 @@ const router = Router();
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (allowed.includes(file.mimetype)) {
@@ -23,13 +23,18 @@ const upload = multer({
 });
 
 const chatSchema = z.object({
-  message: z.string().min(1, 'Message cannot be empty'),
+  message: z.string().min(1, 'Message cannot be empty').max(4000, 'Message cannot exceed 4000 characters'),
   language: z.string().optional(),
   conversationId: z.string().optional(),
   image: z.string().optional(),
+  context: z.any().optional(),
+  pageContext: z.any().optional(),
 });
 
-// Single chat endpoint (handles message, language, userContext, RAG tools, Gemini, n8n)
+// AI Health Check Endpoint
+router.get('/health', (req, res, next) => aiController.health(req, res, next));
+
+// Chat endpoint (handles message, language, userContext, RAG tools, Gemini, n8n)
 router.post(
   '/chat',
   aiRateLimiter,
@@ -38,19 +43,22 @@ router.post(
   (req, res, next) => aiController.chat(req, res, next)
 );
 
-// Scan crop or livestock disease from image
+// Analyze Image endpoint (Gemini Vision multimodal crop disease detection)
+router.post(
+  '/analyze-image',
+  aiRateLimiter,
+  optionalAuthenticate,
+  upload.single('image'),
+  (req, res, next) => aiController.analyzeImage(req, res, next)
+);
+
+// Backward-compatible scan endpoint
 router.post(
   '/scan',
   aiRateLimiter,
   optionalAuthenticate,
   upload.single('image'),
-  (req, res, next) => {
-    // If not in 'image', check 'file'
-    if (!req.file && req.files && req.files.file) {
-      req.file = req.files.file[0];
-    }
-    aiController.scan(req, res, next);
-  }
+  (req, res, next) => aiController.scan(req, res, next)
 );
 
 // Recommend crops
