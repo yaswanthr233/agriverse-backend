@@ -27,7 +27,9 @@ export class OrderService {
       }
       const available = p.stock ?? 0;
       if (available < item.quantity) {
-        throw new BadRequestError(`Insufficient stock for product '${p.name}'. Requested: ${item.quantity}, Available: ${available}`);
+        throw new BadRequestError(
+          `Insufficient stock for product '${p.name}'. Requested: ${item.quantity}, Available: ${available}`
+        );
       }
     }
 
@@ -178,7 +180,10 @@ export class OrderService {
 
     for (const o of delivered) {
       const amount = Number(o.totalAmount);
-      const fee = Math.max(PRICING.MIN_DELIVERY_FEE, Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100);
+      const fee = Math.max(
+        PRICING.MIN_DELIVERY_FEE,
+        Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100
+      );
       totalEarnings += fee;
 
       const completedAt = o.updatedAt || o.createdAt;
@@ -200,7 +205,10 @@ export class OrderService {
 
     const recentTransactions = delivered.slice(0, 10).map((o) => {
       const amount = Number(o.totalAmount);
-      const fee = Math.max(PRICING.MIN_DELIVERY_FEE, Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100);
+      const fee = Math.max(
+        PRICING.MIN_DELIVERY_FEE,
+        Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100
+      );
       return {
         orderId: o.id,
         customer: o.buyer.fullName,
@@ -232,8 +240,10 @@ export class OrderService {
       throw new ResourceNotFoundError('Order not found');
     }
 
-    const isBuyer = order.buyerId === userId || order.buyer.email === userEmail;
-    const isSeller = order.items.some((i) => i.product.sellerId === userId || i.product.seller.email === userEmail);
+    const isBuyer = String(order.buyerId) === String(userId) || order.buyer.email === userEmail;
+    const isSeller = order.items.some(
+      (i) => String(i.product.sellerId) === String(userId) || i.product.seller.email === userEmail
+    );
     const isAdmin = role === 'ADMIN';
     const isDeliveryPartner = role === 'DELIVERY_PARTNER';
     const isDeliveryStage =
@@ -267,8 +277,8 @@ export class OrderService {
     }
 
     const currentStatus = order.status;
-    const isBuyer = order.buyerId === userId || order.buyer.email === userEmail;
-    const isSeller = order.items.some((i) => i.product.sellerId === userId);
+    const isBuyer = String(order.buyerId) === String(userId) || order.buyer?.email === userEmail;
+    const isSeller = order.items.some((i) => String(i.product?.sellerId) === String(userId));
     const isDeliveryPartner = role === 'DELIVERY_PARTNER';
     const isDeliveryStage =
       currentStatus === OrderStatus.SHIPPED ||
@@ -307,12 +317,16 @@ export class OrderService {
       });
     });
 
+    if (isSeller && !isBuyer && role !== 'ADMIN') {
+      return this.mapScopedOrder(updated, userId);
+    }
+
     return this.mapOrder(updated);
   }
 
   mapOrder(o) {
     return {
-      id: o.id,
+      id: Number(o.id),
       status: o.status,
       totalAmount: Number(o.totalAmount),
       deliveryAddress: o.deliveryAddress,
@@ -320,7 +334,7 @@ export class OrderService {
       buyerName: o.buyer?.fullName || null,
       buyerEmail: o.buyer?.email || null,
       items: (o.items || []).map((i) => ({
-        productId: i.product?.id || i.productId,
+        productId: Number(i.product?.id || i.productId),
         productName: i.product?.name || 'Product',
         productImageUrl: i.product?.imageUrl || null,
         quantity: i.quantity,
@@ -334,7 +348,7 @@ export class OrderService {
 
   mapScopedOrder(o, sellerId) {
     const scopedItems = (o.items || []).filter(
-      (i) => i.product?.sellerId === sellerId
+      (i) => String(i.product?.sellerId) === String(sellerId)
     );
     const sellerTotal = scopedItems.reduce(
       (sum, i) => sum + Number(i.subtotal),
@@ -342,7 +356,7 @@ export class OrderService {
     );
 
     return {
-      id: o.id,
+      id: Number(o.id),
       status: o.status,
       totalAmount: sellerTotal,
       deliveryAddress: o.deliveryAddress,
@@ -350,7 +364,7 @@ export class OrderService {
       buyerName: o.buyer?.fullName || null,
       buyerEmail: o.buyer?.email || null,
       items: scopedItems.map((i) => ({
-        productId: i.product?.id || i.productId,
+        productId: Number(i.product?.id || i.productId),
         productName: i.product?.name || 'Product',
         productImageUrl: i.product?.imageUrl || null,
         quantity: i.quantity,

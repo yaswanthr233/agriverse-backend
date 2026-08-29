@@ -65,7 +65,12 @@ export class OrderController {
   async updateStatus(req, res, next) {
     try {
       const orderId = BigInt(req.params.id);
-      const { status } = req.body;
+      const status = req.body?.status || req.query?.status;
+
+      console.log(
+        `[OrderStatus] Order ID: ${orderId} | User: ${req.user.id} (${req.user.role}) | Requested Status: ${status}`
+      );
+
       const updated = await orderService.updateStatus(
         req.user.id,
         req.user.email,
@@ -73,6 +78,11 @@ export class OrderController {
         orderId,
         status
       );
+
+      console.log(
+        `[OrderStatus] Order ID: ${orderId} successfully transitioned to ${updated.status}`
+      );
+
       res.status(200).json(ApiResponse.success(updated, 'Order status updated successfully'));
     } catch (err) {
       next(err);

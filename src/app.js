@@ -17,6 +17,10 @@ const avatarUploadDir = path.resolve(process.cwd(), 'uploads', 'avatars');
 if (!fs.existsSync(avatarUploadDir)) {
   fs.mkdirSync(avatarUploadDir, { recursive: true });
 }
+const imagesUploadDir = path.resolve(process.cwd(), 'uploads', 'images');
+if (!fs.existsSync(imagesUploadDir)) {
+  fs.mkdirSync(imagesUploadDir, { recursive: true });
+}
 
 // Security headers
 app.use(

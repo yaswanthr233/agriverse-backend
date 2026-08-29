@@ -19,8 +19,9 @@ const cropSchema = z.object({
   expectedYieldKg: z.number().positive().optional(),
 });
 
-router.use(authenticate, requireRole(Role.FARMER));
+router.use(authenticate, requireRole(Role.FARMER, Role.ADMIN));
 
+router.get('/my', (req, res, next) => cropController.getMyCrops(req, res, next));
 router.get('/', (req, res, next) => cropController.getMyCrops(req, res, next));
 router.post('/', validateRequest({ body: cropSchema }), (req, res, next) =>
   cropController.addCrop(req, res, next)

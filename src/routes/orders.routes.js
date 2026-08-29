@@ -67,10 +67,29 @@ router.get(
 
 router.get('/:id', (req, res, next) => orderController.getOrderById(req, res, next));
 
+const normalizeStatusInput = (req, _res, next) => {
+  if (!req.body?.status && req.query?.status) {
+    req.body = { ...req.body, status: String(req.query.status).toUpperCase() };
+  } else if (req.body?.status) {
+    req.body.status = String(req.body.status).toUpperCase();
+  }
+  next();
+};
+
+const handleUpdateStatus = (req, res, next) => orderController.updateStatus(req, res, next);
+
 router.put(
   '/:id/status',
+  normalizeStatusInput,
   validateRequest({ body: updateStatusSchema }),
-  (req, res, next) => orderController.updateStatus(req, res, next)
+  handleUpdateStatus
+);
+
+router.patch(
+  '/:id/status',
+  normalizeStatusInput,
+  validateRequest({ body: updateStatusSchema }),
+  handleUpdateStatus
 );
 
 export default router;

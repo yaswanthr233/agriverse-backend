@@ -26,8 +26,9 @@ const expenseSchema = z.object({
   expenseDate: z.string().min(1, 'Expense date is required'),
 });
 
-router.use(authenticate, requireRole(Role.FARMER));
+router.use(authenticate, requireRole(Role.FARMER, Role.ADMIN));
 
+router.get('/my', (req, res, next) => expenseController.getMyExpenses(req, res, next));
 router.get('/', (req, res, next) => expenseController.getMyExpenses(req, res, next));
 router.post('/', validateRequest({ body: expenseSchema }), (req, res, next) =>
   expenseController.logExpense(req, res, next)

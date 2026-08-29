@@ -10,7 +10,8 @@ export const env = {
   DIRECT_URL: process.env.DIRECT_URL || '',
   SUPABASE_URL: process.env.SUPABASE_URL || '',
   SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY || '',
-  SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || '',
+  SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+  SUPABASE_STORAGE_BUCKET: process.env.SUPABASE_STORAGE_BUCKET || 'agriverse-images',
   JWT_SECRET:
     process.env.AGRIVERSE_JWT_SECRET ||
     process.env.JWT_SECRET ||

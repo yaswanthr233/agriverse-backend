@@ -19,6 +19,9 @@ import schemesAdminRoutes from './schemes.admin.routes.js';
 import searchRoutes from './search.routes.js';
 import vetsRoutes from './vets.routes.js';
 import weatherRoutes from './weather.routes.js';
+import usersRoutes from './users.routes.js';
+import uploadsRoutes from './uploads.routes.js';
+import settingsRoutes from './settings.routes.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 
 const router = Router();
@@ -46,6 +49,7 @@ router.use('/auth', authRoutes);
 router.use('/api/auth', authRoutes);
 
 // Mount Domain API routes under /api
+router.use('/api/users', usersRoutes);
 router.use('/api/farms', farmsRoutes);
 router.use('/api/crops', cropsRoutes);
 router.use('/api/livestock', livestockRoutes);
@@ -61,9 +65,12 @@ router.use('/api/market-prices', marketRoutes);
 router.use('/api/weather', weatherRoutes);
 router.use('/api/farmer/analytics', analyticsRoutes);
 router.use('/api/notifications', notificationsRoutes);
+router.use('/api/settings', settingsRoutes);
+router.use('/api/users/preferences', settingsRoutes);
 router.use('/api/search', searchRoutes);
 router.use('/api/payments', paymentsRoutes);
 router.use('/api/admin', adminRoutes);
 router.use('/api/ai', aiRoutes);
+router.use('/api/uploads', uploadsRoutes);
 
 export default router;

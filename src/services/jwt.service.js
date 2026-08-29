@@ -3,9 +3,10 @@ import crypto from 'crypto';
 import { env } from '../config/env.js';
 
 export function generateAccessToken(payload) {
+  const userId = payload.userId ?? payload.id ?? payload.sub;
   return jwt.sign(
     {
-      sub: String(payload.userId),
+      sub: String(userId),
       email: payload.email,
       role: payload.role,
       fullName: payload.fullName,

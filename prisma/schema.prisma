@@ -37,6 +37,7 @@ model User {
   products                Product[]
   refreshTokens           RefreshToken[]
   schemeApplications      SchemeApplication[]
+  preferences             UserPreference?
 
   @@map("users")
 }
@@ -272,3 +273,20 @@ model NotificationReadMarker {
   @@unique([userId, notificationKey], map: "uk_notification_read_markers")
   @@map("notification_read_markers")
 }
+
+model UserPreference {
+  id                    BigInt   @id @default(autoincrement())
+  userId                BigInt   @unique(map: "uk_user_preferences_user") @map("user_id")
+  language              String   @default("en") @map("language") @db.VarChar(10)
+  notificationsEnabled  Boolean  @default(true) @map("notifications_enabled")
+  orderNotifications    Boolean  @default(true) @map("order_notifications")
+  marketNotifications   Boolean  @default(true) @map("market_notifications")
+  weatherNotifications  Boolean  @default(true) @map("weather_notifications")
+  aiNotifications       Boolean  @default(true) @map("ai_notifications")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+

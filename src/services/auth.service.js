@@ -165,6 +165,7 @@ export class AuthService {
   async getProfile(userId) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
+      include: { preferences: true },
     });
     if (!user || user.deletedAt !== null) {
       throw new ResourceNotFoundError('User not found');
@@ -192,6 +193,7 @@ export class AuthService {
         phone: data.phone ? data.phone.trim() : undefined,
         city: data.city !== undefined ? data.city.trim() : undefined,
         state: data.state !== undefined ? data.state.trim() : undefined,
+        avatarUrl: data.avatarUrl !== undefined ? data.avatarUrl : undefined,
       },
     });
 
@@ -423,6 +425,17 @@ export class AuthService {
       isActive: user.isActive,
       isVerified: user.isVerified,
       avatarUrl: user.avatarUrl,
+      language: user.preferences?.language || 'en',
+      preferences: user.preferences
+        ? {
+            language: user.preferences.language,
+            notificationsEnabled: user.preferences.notificationsEnabled,
+            orderNotifications: user.preferences.orderNotifications,
+            marketNotifications: user.preferences.marketNotifications,
+            weatherNotifications: user.preferences.weatherNotifications,
+            aiNotifications: user.preferences.aiNotifications,
+          }
+        : undefined,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
