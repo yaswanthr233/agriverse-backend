@@ -2,6 +2,16 @@ import { authService } from '../services/auth.service.js';
 import { ApiResponse } from '../utils/ApiResponse.js';
 
 export class AuthController {
+  async checkEmail(req, res, next) {
+    try {
+      const email = req.query.email || req.body?.email;
+      const result = await authService.checkEmail(email);
+      res.status(200).json(ApiResponse.success(result));
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async register(req, res, next) {
     try {
       const result = await authService.register(req.body);

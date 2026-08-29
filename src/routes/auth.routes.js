@@ -40,6 +40,8 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(6, 'New password must be at least 6 characters long'),
 });
 
+router.post('/check-email', (req, res, next) => authController.checkEmail(req, res, next));
+router.get('/check-email', (req, res, next) => authController.checkEmail(req, res, next));
 router.post('/register', validateRequest({ body: registerSchema }), (req, res, next) => authController.register(req, res, next));
 router.post('/login', validateRequest({ body: loginSchema }), (req, res, next) => authController.login(req, res, next));
 router.post('/refresh', validateRequest({ body: refreshSchema }), (req, res, next) => authController.refresh(req, res, next));

@@ -19,6 +19,22 @@ const OTP_EXPIRY_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
 
 export class AuthService {
+  async checkEmail(email) {
+    const emailNorm = (email || '').trim().toLowerCase();
+    if (!emailNorm) return { exists: false, isVerified: false };
+    const existing = await prisma.user.findUnique({
+      where: { email: emailNorm },
+      select: { id: true, isVerified: true, email: true },
+    });
+    return {
+      exists: Boolean(existing),
+      isVerified: existing ? existing.isVerified : false,
+      message: existing
+        ? 'This email is already registered. Please log in.'
+        : undefined,
+    };
+  }
+
   async register(data) {
     const emailNorm = data.email.trim().toLowerCase();
     const phoneNorm = data.phone.trim().replace(/[^\d+]/g, '');
@@ -50,7 +66,7 @@ export class AuthService {
           city: data.city?.trim() || null,
           state: data.state?.trim() || null,
           isActive: true,
-          isVerified: false,
+          isVerified: data.isVerified !== undefined ? Boolean(data.isVerified) : true,
         },
       });
 
