@@ -210,8 +210,8 @@ export class OrderService {
         Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100
       );
       return {
-        orderId: o.id,
-        customer: o.buyer.fullName,
+        orderId: Number(o.id),
+        customer: o.buyer?.fullName || 'Customer',
         amount: fee,
         completedAt: o.updatedAt || o.createdAt,
       };

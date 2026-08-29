@@ -23,6 +23,10 @@ export class UploadsController {
         if (userRole !== Role.FARMER && userRole !== Role.ADMIN) {
           throw new ForbiddenError('Only farmers and admins can upload farm/livestock images');
         }
+      } else if (folder === 'profiles') {
+        // Any authenticated user can upload their profile photo
+      } else if (folder === 'disease-detection') {
+        // Any authenticated user can upload crop photos for disease detection
       }
 
       const reqBaseUrl = `${req.protocol}://${req.get('host')}`;
@@ -32,6 +36,10 @@ export class UploadsController {
         reqBaseUrl,
       });
 
+      console.log(
+        `[Uploads] Image uploaded for user ${userId} (${userRole}) to ${result.provider}: ${result.url}`
+      );
+
       return res.status(201).json(ApiResponse.success(result, 'Image uploaded successfully', 201));
     } catch (err) {
       next(err);
@@ -40,4 +48,3 @@ export class UploadsController {
 }
 
 export const uploadsController = new UploadsController();
-

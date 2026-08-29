@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { env } from '../config/env.js';
 import { BadRequestError } from '../utils/errors.js';
+import { uploadBufferToCloudinary, deleteFromCloudinary } from '../config/cloudinary.js';
 
 const ALLOWED_MIME_TYPES = {
   'image/jpeg': '.jpg',
@@ -15,7 +16,9 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 export class StorageService {
   constructor() {
-    this.bucket = env.SUPABASE_STORAGE_BUCKET || 'agriverse-images';
+    this.cloudName = env.CLOUDINARY_CLOUD_NAME || 'duokznlha';
+    this.uploadPreset = env.CLOUDINARY_UPLOAD_PRESET || 'agriverse_images';
+    this.supabaseBucket = env.SUPABASE_STORAGE_BUCKET || 'agriverse-images';
     this.supabaseUrl = env.SUPABASE_URL ? env.SUPABASE_URL.replace(/\/+$/, '') : '';
     this.supabaseKey = env.SUPABASE_SECRET_KEY || '';
     this.bucketEnsured = false;
@@ -47,7 +50,39 @@ export class StorageService {
   generateStoragePath(folder, userId, filename) {
     const sanitizedFolder = (folder || 'products').replace(/[^a-zA-Z0-9_-]/g, '');
     const sanitizedUserId = String(userId || 'public').replace(/[^a-zA-Z0-9_-]/g, '');
-    return `${sanitizedFolder}/${sanitizedUserId}/${filename}`;
+    return `agriverse/${sanitizedFolder}/${sanitizedUserId}/${filename}`;
+  }
+
+  async uploadToCloudinary(buffer, { folder = 'products', userId }) {
+    if (!env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+      return null;
+    }
+
+    const sanitizedFolder = (folder || 'products').replace(/[^a-zA-Z0-9_-]/g, '');
+    const sanitizedUserId = String(userId || 'public').replace(/[^a-zA-Z0-9_-]/g, '');
+    const cloudinaryFolder = `agriverse/${sanitizedFolder}/${sanitizedUserId}`;
+
+    try {
+      const result = await uploadBufferToCloudinary(buffer, {
+        folder: cloudinaryFolder,
+      });
+
+      if (result && result.secure_url) {
+        return {
+          url: result.secure_url,
+          publicId: result.public_id,
+          format: result.format,
+          width: result.width,
+          height: result.height,
+          size: result.bytes,
+          provider: 'cloudinary',
+        };
+      }
+      return null;
+    } catch (err) {
+      console.warn('[cloudinary] Upload error, evaluating fallback:', err.message);
+      return null;
+    }
   }
 
   async ensureSupabaseBucket() {
@@ -61,14 +96,13 @@ export class StorageService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          id: this.bucket,
-          name: this.bucket,
+          id: this.supabaseBucket,
+          name: this.supabaseBucket,
           public: true,
           file_size_limit: MAX_FILE_SIZE,
           allowed_mime_types: Object.keys(ALLOWED_MIME_TYPES),
         }),
       });
-      // 200/201 created, or 400/409 already exists
       if (res.status === 200 || res.status === 201 || res.status === 400 || res.status === 409) {
         this.bucketEnsured = true;
       }
@@ -85,7 +119,7 @@ export class StorageService {
     await this.ensureSupabaseBucket();
 
     try {
-      const uploadUrl = `${this.supabaseUrl}/storage/v1/object/${this.bucket}/${storagePath}`;
+      const uploadUrl = `${this.supabaseUrl}/storage/v1/object/${this.supabaseBucket}/${storagePath}`;
       const res = await fetch(uploadUrl, {
         method: 'POST',
         headers: {
@@ -98,15 +132,12 @@ export class StorageService {
       });
 
       if (res.ok) {
-        const publicUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.bucket}/${storagePath}`;
+        const publicUrl = `${this.supabaseUrl}/storage/v1/object/public/${this.supabaseBucket}/${storagePath}`;
         return publicUrl;
       }
-
-      const errText = await res.text();
-      console.warn('[storage] Supabase storage upload response not ok:', res.status, errText);
       return null;
     } catch (err) {
-      console.warn('[storage] Failed uploading to Supabase Storage, using fallback:', err.message);
+      console.warn('[storage] Failed uploading to Supabase Storage fallback:', err.message);
       return null;
     }
   }
@@ -127,11 +158,18 @@ export class StorageService {
     const storagePath = this.generateStoragePath(folder, userId, filename);
     const mimetype = file.mimetype.toLowerCase();
 
-    // 1. Try Supabase Storage
+    // 1. Primary: Cloudinary
+    const cloudinaryResult = await this.uploadToCloudinary(file.buffer, { folder, userId });
+    if (cloudinaryResult) {
+      return cloudinaryResult;
+    }
+
+    // 2. Secondary: Supabase Storage
     const supabasePublicUrl = await this.uploadToSupabase(storagePath, file.buffer, mimetype);
     if (supabasePublicUrl) {
       return {
         url: supabasePublicUrl,
+        publicId: storagePath,
         path: storagePath,
         filename,
         size: file.size,
@@ -140,13 +178,14 @@ export class StorageService {
       };
     }
 
-    // 2. Fallback to Local Express Static Storage
+    // 3. Fallback: Local Express Static Storage (development / test)
     this.saveToLocalStorage(folder, filename, file.buffer);
     const baseUrl = reqBaseUrl ? reqBaseUrl.replace(/\/+$/, '') : '';
     const localUrl = `${baseUrl}/uploads/images/${folder}/${filename}`;
 
     return {
       url: localUrl,
+      publicId: `local/${folder}/${filename}`,
       path: storagePath,
       filename,
       size: file.size,
@@ -154,7 +193,14 @@ export class StorageService {
       provider: 'local',
     };
   }
+
+  async deleteImage(publicId) {
+    if (!publicId) return null;
+    if (publicId.startsWith('agriverse/')) {
+      return await deleteFromCloudinary(publicId);
+    }
+    return null;
+  }
 }
 
 export const storageService = new StorageService();
-

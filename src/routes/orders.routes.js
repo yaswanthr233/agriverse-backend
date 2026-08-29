@@ -54,15 +54,33 @@ router.get(
 );
 
 router.get(
-  '/delivery',
+  ['/delivery', '/delivery/pipeline', '/delivery/orders'],
   requireRole(Role.DELIVERY_PARTNER),
   (req, res, next) => orderController.getDeliveryOrders(req, res, next)
 );
 
 router.get(
-  '/delivery/earnings',
+  ['/delivery/earnings', '/delivery/orders/earnings'],
   requireRole(Role.DELIVERY_PARTNER),
   (req, res, next) => orderController.getDeliveryEarnings(req, res, next)
+);
+
+router.get(
+  ['/delivery/available', '/delivery/orders/available'],
+  requireRole(Role.DELIVERY_PARTNER),
+  (req, res, next) => deliveryController.getAvailableOrders(req, res, next)
+);
+
+router.post(
+  ['/delivery/:id/claim', '/delivery/orders/:id/claim'],
+  requireRole(Role.DELIVERY_PARTNER),
+  (req, res, next) => deliveryController.claimOrder(req, res, next)
+);
+
+router.post(
+  ['/delivery/:id/deliver', '/delivery/orders/:id/deliver'],
+  requireRole(Role.DELIVERY_PARTNER),
+  (req, res, next) => deliveryController.deliverOrder(req, res, next)
 );
 
 router.get('/:id', (req, res, next) => orderController.getOrderById(req, res, next));

@@ -176,7 +176,7 @@ describe('Image Upload System & Security Suite', () => {
       assert.equal(res.status, 201);
       assert.equal(json.success, true);
       assert.ok(json.data.url);
-      assert.ok(json.data.path.startsWith('products/'));
+      assert.ok(json.data.path.includes('products/'));
       assert.equal(json.data.mimetype, 'image/jpeg');
     });
 
@@ -248,7 +248,7 @@ describe('Image Upload System & Security Suite', () => {
 
       const json = await res.json();
       assert.equal(res.status, 201);
-      assert.ok(json.data.path.startsWith('livestock/'));
+      assert.ok(json.data.path.includes('livestock/'));
     });
   });
 
