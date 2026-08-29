@@ -1,6 +1,7 @@
 import { prisma } from '../config/database.js';
 import { BadRequestError, ResourceNotFoundError } from '../utils/errors.js';
 import { OrderStatus } from '../utils/constants.js';
+import { sendOrderStatusUpdatedEmailToBuyer } from './email.service.js';
 
 export class DeliveryService {
   async getAvailableOrders() {
@@ -16,7 +17,7 @@ export class DeliveryService {
     return orders.map(this.toBrief);
   }
 
-  async claimOrder(id) {
+  async claimOrder(id, partner) {
     const updated = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id },
@@ -42,15 +43,41 @@ export class DeliveryService {
         data: { status: OrderStatus.OUT_FOR_DELIVERY },
         include: {
           buyer: true,
-          items: true,
+          items: { include: { product: { include: { seller: true } } } },
         },
       });
     });
 
+    // Notify buyer that order is Out For Delivery with Delivery Partner's real name
+    try {
+      if (updated.buyer?.email) {
+        const partnerName = partner?.fullName || 'Our Delivery Partner';
+        void sendOrderStatusUpdatedEmailToBuyer({
+          buyerEmail: updated.buyer.email,
+          buyerName: updated.buyer.fullName,
+          orderId: Number(updated.id),
+          oldStatus: OrderStatus.SHIPPED,
+          newStatus: OrderStatus.OUT_FOR_DELIVERY,
+          sellerName: updated.items?.[0]?.product?.seller?.fullName || null,
+          deliveryPartnerName: partnerName,
+          items: updated.items.map((i) => ({
+            name: i.product?.name,
+            quantity: i.quantity,
+            unitPrice: Number(i.unitPrice),
+            subtotal: Number(i.subtotal),
+          })),
+          totalAmount: Number(updated.totalAmount),
+          deliveryAddress: updated.deliveryAddress,
+        });
+      }
+    } catch (e) {
+      console.warn('[delivery] Email dispatch failure on claim:', e.message);
+    }
+
     return this.toBrief(updated);
   }
 
-  async deliverOrder(id) {
+  async deliverOrder(id, partner) {
     const updated = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({
         where: { id },
@@ -76,10 +103,36 @@ export class DeliveryService {
         data: { status: OrderStatus.DELIVERED },
         include: {
           buyer: true,
-          items: true,
+          items: { include: { product: { include: { seller: true } } } },
         },
       });
     });
+
+    // Notify buyer that order is Delivered with Delivery Partner's real name
+    try {
+      if (updated.buyer?.email) {
+        const partnerName = partner?.fullName || 'Our Delivery Partner';
+        void sendOrderStatusUpdatedEmailToBuyer({
+          buyerEmail: updated.buyer.email,
+          buyerName: updated.buyer.fullName,
+          orderId: Number(updated.id),
+          oldStatus: OrderStatus.OUT_FOR_DELIVERY,
+          newStatus: OrderStatus.DELIVERED,
+          sellerName: updated.items?.[0]?.product?.seller?.fullName || null,
+          deliveryPartnerName: partnerName,
+          items: updated.items.map((i) => ({
+            name: i.product?.name,
+            quantity: i.quantity,
+            unitPrice: Number(i.unitPrice),
+            subtotal: Number(i.subtotal),
+          })),
+          totalAmount: Number(updated.totalAmount),
+          deliveryAddress: updated.deliveryAddress,
+        });
+      }
+    } catch (e) {
+      console.warn('[delivery] Email dispatch failure on delivery:', e.message);
+    }
 
     return this.toBrief(updated);
   }

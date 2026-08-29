@@ -59,6 +59,7 @@ router.use('/api/delivery', deliveryRoutes);
 router.use('/api/expenses', expensesRoutes);
 router.use('/api/appointments', appointmentsRoutes);
 router.use('/api/vets', vetsRoutes);
+router.use('/api/veterinarians', vetsRoutes);
 router.use('/api/schemes', schemesRoutes);
 router.use('/api/admin/schemes', schemesAdminRoutes);
 router.use('/api/market-prices', marketRoutes);

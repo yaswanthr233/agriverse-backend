@@ -2,6 +2,11 @@ import { prisma } from '../config/database.js';
 import { BadRequestError, ForbiddenError, ResourceNotFoundError } from '../utils/errors.js';
 import { OrderStatus, PRICING } from '../utils/constants.js';
 import { orderStatusTransitionService } from './orders.transition.js';
+import {
+  sendOrderCreatedEmailToSeller,
+  sendOrderStatusUpdatedEmailToBuyer,
+  sendOrderCancelledByBuyerEmailToSeller,
+} from './email.service.js';
 
 export class OrderService {
   async placeOrder(buyerId, data) {
@@ -95,6 +100,41 @@ export class OrderService {
       return order;
     });
 
+    // Notify each distinct seller asynchronously with personalized email
+    try {
+      const sellerMap = new Map();
+      for (const item of createdOrder.items) {
+        const seller = item.product?.seller;
+        if (!seller || !seller.email) continue;
+        const sId = String(seller.id);
+        if (!sellerMap.has(sId)) {
+          sellerMap.set(sId, { seller, items: [] });
+        }
+        sellerMap.get(sId).items.push({
+          name: item.product.name,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          subtotal: Number(item.subtotal),
+        });
+      }
+
+      for (const [, { seller, items }] of sellerMap) {
+        void sendOrderCreatedEmailToSeller({
+          sellerEmail: seller.email,
+          sellerName: seller.fullName,
+          buyerName: buyer.fullName,
+          buyerEmail: buyer.email,
+          deliveryAddress: createdOrder.deliveryAddress,
+          orderId: Number(createdOrder.id),
+          items,
+          totalAmount: Number(createdOrder.totalAmount),
+          createdAt: createdOrder.createdAt,
+        });
+      }
+    } catch (e) {
+      console.warn('[orders] Email dispatch failure on order creation:', e.message);
+    }
+
     return this.mapOrder(createdOrder);
   }
 
@@ -156,7 +196,6 @@ export class OrderService {
     });
 
     const now = new Date();
-    // Monday of current week
     const currentDay = now.getDay();
     const diffToMonday = currentDay === 0 ? -6 : 1 - currentDay;
     const monday = new Date(now);
@@ -184,17 +223,17 @@ export class OrderService {
         PRICING.MIN_DELIVERY_FEE,
         Math.round(amount * PRICING.DELIVERY_FEE_RATE * 100) / 100
       );
+
       totalEarnings += fee;
 
-      const completedAt = o.updatedAt || o.createdAt;
-      if (completedAt >= monday) {
+      const orderDate = new Date(o.updatedAt || o.createdAt);
+      if (orderDate >= monday) {
         thisWeekEarnings += fee;
-        thisWeekDeliveries++;
-      }
-
-      const dayName = dayNames[completedAt.getDay()];
-      if (dayName && daysMap[dayName] !== undefined) {
-        daysMap[dayName] += fee;
+        thisWeekDeliveries += 1;
+        const dName = dayNames[orderDate.getDay()];
+        if (daysMap[dName] !== undefined) {
+          daysMap[dName] += fee;
+        }
       }
     }
 
@@ -240,9 +279,9 @@ export class OrderService {
       throw new ResourceNotFoundError('Order not found');
     }
 
-    const isBuyer = String(order.buyerId) === String(userId) || order.buyer.email === userEmail;
+    const isBuyer = String(order.buyerId) === String(userId) || order.buyer?.email === userEmail;
     const isSeller = order.items.some(
-      (i) => String(i.product.sellerId) === String(userId) || i.product.seller.email === userEmail
+      (i) => String(i.product?.sellerId) === String(userId) || i.product?.seller?.email === userEmail
     );
     const isAdmin = role === 'ADMIN';
     const isDeliveryPartner = role === 'DELIVERY_PARTNER';
@@ -268,7 +307,7 @@ export class OrderService {
       where: { id: orderId },
       include: {
         buyer: true,
-        items: { include: { product: true } },
+        items: { include: { product: { include: { seller: true } } } },
       },
     });
 
@@ -316,6 +355,62 @@ export class OrderService {
         },
       });
     });
+
+    // Send personalized transactional status update email only when status actually changes
+    if (currentStatus !== newStatus) {
+      try {
+        if (newStatus === OrderStatus.CANCELLED && isBuyer) {
+          // Farmer cancelled -> Notify distinct seller(s)
+          const sellerMap = new Map();
+          for (const item of updated.items) {
+            const seller = item.product?.seller;
+            if (!seller || !seller.email) continue;
+            const sId = String(seller.id);
+            if (!sellerMap.has(sId)) {
+              sellerMap.set(sId, { seller, items: [] });
+            }
+            sellerMap.get(sId).items.push({
+              name: item.product.name,
+              quantity: item.quantity,
+              unitPrice: Number(item.unitPrice),
+              subtotal: Number(item.subtotal),
+            });
+          }
+
+          for (const [, { seller, items }] of sellerMap) {
+            void sendOrderCancelledByBuyerEmailToSeller({
+              sellerEmail: seller.email,
+              sellerName: seller.fullName,
+              buyerName: updated.buyer?.fullName || 'Buyer',
+              orderId: Number(updated.id),
+              items,
+              totalAmount: Number(updated.totalAmount),
+            });
+          }
+        } else if (updated.buyer?.email) {
+          // Seller / Partner updated status -> Notify Farmer
+          const firstSeller = updated.items?.[0]?.product?.seller?.fullName || null;
+          void sendOrderStatusUpdatedEmailToBuyer({
+            buyerEmail: updated.buyer.email,
+            buyerName: updated.buyer.fullName,
+            orderId: Number(updated.id),
+            oldStatus: currentStatus,
+            newStatus,
+            sellerName: firstSeller,
+            items: updated.items.map((i) => ({
+              name: i.product?.name,
+              quantity: i.quantity,
+              unitPrice: Number(i.unitPrice),
+              subtotal: Number(i.subtotal),
+            })),
+            totalAmount: Number(updated.totalAmount),
+            deliveryAddress: updated.deliveryAddress,
+          });
+        }
+      } catch (e) {
+        console.warn('[orders] Email dispatch failure on status update:', e.message);
+      }
+    }
 
     if (isSeller && !isBuyer && role !== 'ADMIN') {
       return this.mapScopedOrder(updated, userId);

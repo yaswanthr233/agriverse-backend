@@ -5,7 +5,7 @@ export class VetService {
   async listVets() {
     const vets = await prisma.user.findMany({
       where: {
-        role: Role.VETERINARIAN,
+        role: { in: [Role.VETERINARIAN, 'veterinarian', 'Veterinarian'] },
         deletedAt: null,
         isActive: true,
       },
@@ -13,12 +13,13 @@ export class VetService {
     });
 
     return vets.map((u) => ({
-      id: u.id,
+      id: Number(u.id),
       fullName: u.fullName,
       email: u.email,
       phone: u.phone,
       city: u.city,
       state: u.state,
+      avatarUrl: u.avatarUrl || null,
     }));
   }
 }

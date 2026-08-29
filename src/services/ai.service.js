@@ -76,56 +76,40 @@ export class AiService {
       rawMessage
     );
 
-    // 4. Agent Reasoning with Gemini
+    // 4. Call n8n RAG / Gemini production webhook
     let agentResult = null;
-    if (env.GEMINI_API_KEY) {
-      try {
-        const conversationHistory = aiMemoryService.getRecentContext(conversationId, 3);
-        const geminiReply = await this.callGeminiAgent({
-          message: rawMessage,
-          language,
-          intent: intentAnalysis.intent,
-          entities: intentAnalysis.entities,
-          toolResults,
-          conversationHistory,
-          pageContext: options.pageContext || options.context,
-        });
-
-        if (geminiReply && geminiReply.trim().length > 5) {
-          // 5. Post-Generation Language Validation
-          const validatedReply = await this.validateAndEnforceLanguage(geminiReply.trim(), language);
-
-          agentResult = {
-            reply: validatedReply,
-            answer: validatedReply,
-            bullets: this.extractBullets(validatedReply),
-            toolsUsed: ['gemini-2.0-flash', ...toolsUsed],
-            source: dbSourceLabels.length > 0 ? dbSourceLabels.join(' & ') : 'Gemini Agronomy Intelligence',
-            suggestedFollowUps: this.generateFollowUps(intentAnalysis.intent, language),
-          };
-        }
-      } catch (err) {
-        console.warn('[ai-agent] Gemini reasoning failed, using precision synthesis:', err.message);
+    try {
+      const n8nAnswer = await this.callN8nWebhook(rawMessage);
+      if (n8nAnswer) {
+        agentResult = {
+          reply: n8nAnswer,
+          answer: n8nAnswer,
+          bullets: this.extractBullets(n8nAnswer),
+          toolsUsed: ['n8n-rag-webhook', 'supabase-vector-store', 'gemini'],
+          source: 'n8n AI & Supabase Vector Store',
+          suggestedFollowUps: this.generateFollowUps(intentAnalysis.intent, language),
+        };
       }
+    } catch (e) {
+      console.warn('[ai-service] n8n webhook call error:', e.message);
     }
 
-    // 6. Fallback: Precision Multilingual Synthesis Engine
+    // 5. If n8n was not reachable, return friendly unavailable message (never hardcoded agricultural answer)
     if (!agentResult) {
-      const synthesizedReply = this.synthesizeMultilingualResponse({
-        message: rawMessage,
+      return {
+        reply: 'AgriVerse AI is temporarily unavailable. Please try again.',
+        message: 'AgriVerse AI is temporarily unavailable. Please try again.',
+        answer: 'AgriVerse AI is temporarily unavailable. Please try again.',
+        bullets: [],
+        warning: null,
         language,
-        intent: intentAnalysis.intent,
-        entities: intentAnalysis.entities,
-        toolResults,
-      });
-
-      agentResult = {
-        reply: synthesizedReply,
-        answer: synthesizedReply,
-        bullets: this.extractBullets(synthesizedReply),
-        toolsUsed: toolsUsed.length > 0 ? toolsUsed : ['agriverse-knowledge-engine'],
-        source: dbSourceLabels.length > 0 ? dbSourceLabels.join(' & ') : 'AgriVerse Knowledge Engine',
-        suggestedFollowUps: this.generateFollowUps(intentAnalysis.intent, language),
+        category: 'GENERAL',
+        intent: 'GENERAL',
+        conversationId,
+        suggestedFollowUps: [],
+        toolsUsed: ['n8n-rag-webhook'],
+        source: 'n8n AI Webhook',
+        disclaimer: this.getDisclaimer(language),
       };
     }
 
@@ -147,6 +131,56 @@ export class AiService {
       source: agentResult.source,
       disclaimer: this.getDisclaimer(language),
     };
+  }
+
+  /**
+   * Calls the external n8n AI / RAG webhook
+   */
+  async callN8nWebhook(message) {
+    const webhookUrl = env.N8N_WEBHOOK_URL || 'https://phani1234.app.n8n.cloud/webhook/c7454a16-e5dc-43ff-a178-f97869ca10e2';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      console.log('Sending AI message to n8n:', message);
+      const res = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) return null;
+      const data = await res.json();
+      console.log('n8n AI response:', data);
+
+      return this.normalizeN8nResponse(data);
+    } catch {
+      clearTimeout(timeout);
+      return null;
+    }
+  }
+
+  /**
+   * Normalizes any n8n response shape
+   */
+  normalizeN8nResponse(data) {
+    if (!data) return null;
+    if (Array.isArray(data)) {
+      if (data.length === 0) return null;
+      return this.normalizeN8nResponse(data[0]);
+    }
+    if (typeof data === 'string') {
+      const trimmed = data.trim();
+      return trimmed.length > 0 && !trimmed.includes('Unused Respond to Webhook') ? trimmed : null;
+    }
+    if (typeof data.answer === 'string' && data.answer.trim()) return data.answer.trim();
+    if (typeof data.response === 'string' && data.response.trim()) return data.response.trim();
+    if (typeof data.output === 'string' && data.output.trim()) return data.output.trim();
+    if (typeof data.text === 'string' && data.text.trim()) return data.text.trim();
+    if (data.data && typeof data.data === 'object') return this.normalizeN8nResponse(data.data);
+    return null;
   }
 
   /**

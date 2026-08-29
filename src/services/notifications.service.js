@@ -129,7 +129,7 @@ export class NotificationService {
         orderBy: { scheduledAt: 'desc' },
       });
       for (const a of appts) {
-        notifications.push(this.fromAppointment(a, readKeys, lang));
+        notifications.push(this.fromAppointment(a, readKeys, lang, 'FARMER'));
       }
     } else if (user.role === Role.VETERINARIAN) {
       const appts = await prisma.appointment.findMany({
@@ -138,7 +138,7 @@ export class NotificationService {
         orderBy: { scheduledAt: 'desc' },
       });
       for (const a of appts) {
-        notifications.push(this.fromAppointment(a, readKeys, lang));
+        notifications.push(this.fromAppointment(a, readKeys, lang, 'VETERINARIAN'));
       }
     }
 
@@ -232,7 +232,7 @@ export class NotificationService {
     };
   }
 
-  fromAppointment(a, readKeys, lang = 'en') {
+  fromAppointment(a, readKeys, lang = 'en', userRole = 'FARMER') {
     const id = `apt-${a.id}-${a.status}`;
     const statusDict = TRANSLATIONS.vet[a.status] || TRANSLATIONS.vet.PENDING;
     const localized = statusDict[lang] || statusDict.en;
@@ -245,7 +245,7 @@ export class NotificationService {
       message: localized.msg(a.animalDescription || 'Livestock', dateStr),
       read: readKeys.has(id),
       createdAt: a.scheduledAt,
-      link: '/vet/appointments',
+      link: userRole === 'VETERINARIAN' ? '/vet/appointments' : '/app/vets',
       icon: 'Stethoscope',
       priority: a.status === 'PENDING' ? 'high' : 'normal',
     };

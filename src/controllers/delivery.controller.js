@@ -14,7 +14,7 @@ export class DeliveryController {
   async claimOrder(req, res, next) {
     try {
       const id = BigInt(req.params.id);
-      const claimed = await deliveryService.claimOrder(id);
+      const claimed = await deliveryService.claimOrder(id, req.user);
       res.status(200).json(ApiResponse.success(claimed, 'Order claimed for delivery'));
     } catch (err) {
       next(err);
@@ -24,7 +24,7 @@ export class DeliveryController {
   async deliverOrder(req, res, next) {
     try {
       const id = BigInt(req.params.id);
-      const delivered = await deliveryService.deliverOrder(id);
+      const delivered = await deliveryService.deliverOrder(id, req.user);
       res.status(200).json(ApiResponse.success(delivered, 'Order marked as delivered'));
     } catch (err) {
       next(err);
